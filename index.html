@@ -1,0 +1,1758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GobbleQuest — Thanksgiving Party Trivia</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PeerJS for zero-server WebRTC real-time multi-device multiplayer (Host TV + 30 Player Phones) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- QRCodeJS for instant phone scan joining -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Canvas Confetti for podium & celebrations -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-deep: #24110D;
+      --bg-card: #331914;
+      --cream: #FFF8F0;
+      --gold: #F59E0B;
+      --pumpkin: #EA580C;
+    }
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: radial-gradient(circle at top right, #4A2016 0%, #24110D 55%, #170A07 100%);
+      color: #FFF8F0;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .font-display {
+      font-family: 'Fraunces', serif;
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-8px) rotate(3deg); }
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.85) translateY(12px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45); }
+      50% { box-shadow: 0 0 0 12px rgba(245, 158, 11, 0); }
+    }
+    .animate-float { animation: floatSlow 4s ease-in-out infinite; }
+    .animate-pop { animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .animate-pulse-glow { animation: pulseGlow 2s infinite; }
+
+    /* Kahoot-inspired 3D tactile answer tiles */
+    .ans-btn {
+      transition: transform 0.1s ease, filter 0.15s ease, opacity 0.2s ease;
+      box-shadow: 0 6px 0 rgba(0,0,0,0.35);
+    }
+    .ans-btn:active:not(:disabled) {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 rgba(0,0,0,0.35);
+    }
+    .ans-red { background: linear-gradient(135deg, #E11D48, #BE123C); }
+    .ans-blue { background: linear-gradient(135deg, #2563EB, #1D4ED8); }
+    .ans-amber { background: linear-gradient(135deg, #D97706, #B45309); }
+    .ans-green { background: linear-gradient(135deg, #16A34A, #15803D); }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); }
+    ::-webkit-scrollbar-thumb { background: rgba(245,158,11,0.4); border-radius: 999px; }
+  </style>
+</head>
+<body class="flex flex-col justify-between selection:bg-amber-500 selection:text-stone-950">
+
+  <!-- Top Navigation / Status Header -->
+  <header class="w-full px-4 py-3 flex items-center justify-between border-b border-amber-500/15 bg-black/25 backdrop-blur-md sticky top-0 z-40">
+    <div class="flex items-center gap-2.5 cursor-pointer" onclick="confirmReturnHome()">
+      <span class="text-2xl sm:text-3xl animate-float inline-block">🦃</span>
+      <div>
+        <h1 class="font-display font-black text-lg sm:text-xl tracking-tight text-amber-300 leading-none">GobbleQuest</h1>
+        <p class="text-[11px] text-amber-100/60 font-medium">Thanksgiving Live Trivia</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3">
+      <div id="headerRoomBadge" class="hidden items-center gap-1.5 bg-amber-500/20 border border-amber-400/40 px-3 py-1 rounded-full text-xs sm:text-sm font-bold text-amber-200">
+        <span>Room:</span>
+        <span id="headerRoomCode" class="font-mono tracking-widest text-white">----</span>
+      </div>
+
+      <button id="soundToggleBtn" onclick="toggleMute()" class="p-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-amber-200 transition" title="Toggle Sound Effects">
+        <span id="soundIcon">🔊</span>
+      </button>
+
+      <button onclick="openHowToPlayModal()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs sm:text-sm font-semibold text-amber-100 transition">
+        How to Play
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Dynamic Stage -->
+  <main id="appRoot" class="flex-1 w-full max-w-6xl mx-auto px-4 py-5 sm:py-8 flex flex-col justify-center">
+    <!-- Screens are dynamically rendered here -->
+  </main>
+
+  <!-- Toast / Non-blocking Notification Banner -->
+  <div id="toastContainer" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col gap-2 w-11/12 max-w-md"></div>
+
+  <!-- How to Play & Hosting Guide Modal -->
+  <div id="howToModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#2D1510] border border-amber-500/30 rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl animate-pop max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-display text-2xl font-black text-amber-300">How to Play with 30 Guests</h2>
+        <button onclick="closeHowToPlayModal()" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-lg">✕</button>
+      </div>
+      <div class="space-y-4 text-sm sm:text-base text-amber-50/90 leading-relaxed">
+        <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10">
+          <p class="font-bold text-amber-300 mb-1">1. Host Screen (TV or Laptop)</p>
+          <p>Tap <strong>"Host Party Game"</strong> on a shared screen or TV. You’ll get a 4-letter <strong>Room Code</strong> and a scannable <strong>QR Code</strong>.</p>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10">
+          <p class="font-bold text-amber-300 mb-1">2. Guests Join on Phones (No App Needed!)</p>
+          <p>Up to 30+ guests scan the QR code or open this link on their phone, tap <strong>"Join on Phone"</strong>, type the 4-letter code + their nickname, and pick an emoji avatar.</p>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10">
+          <p class="font-bold text-amber-300 mb-1">3. Kahoot-Style Speed + Accuracy Scoring</p>
+          <p>Correct answers earn up to <strong>1,000 pts</strong> (and <strong>2,000 pts</strong> on Question 10!). Faster taps score higher, plus <strong>+100 streak bonuses</strong> for consecutive right answers.</p>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10">
+          <p class="font-bold text-amber-300 mb-1">4. Jokes & Fun Facts Built In</p>
+          <p>Every question reveals a surprising Thanksgiving <strong>Fun Fact</strong>, and after every 3 questions, everyone gets a <strong>Turkey Joke Breather</strong>!</p>
+        </div>
+      </div>
+      <button onclick="closeHowToPlayModal()" class="mt-6 w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 font-extrabold text-stone-950 text-base shadow-lg hover:brightness-110 transition">
+        Got It, Let’s Feast! 🥧
+      </button>
+    </div>
+  </div>
+
+  <!-- Confirm Exit Modal (Replaces native confirm()) -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#2D1510] border border-amber-500/30 rounded-3xl max-w-sm w-full p-6 shadow-2xl animate-pop text-center">
+      <div class="text-4xl mb-2">🍂</div>
+      <h3 class="font-display text-xl font-black text-amber-300 mb-2">Leave Current Game?</h3>
+      <p class="text-sm text-amber-100/80 mb-5">Returning to the home screen will end your current session.</p>
+      <div class="grid grid-cols-2 gap-3">
+        <button onclick="closeConfirmModal()" class="py-3 rounded-xl bg-white/10 hover:bg-white/15 font-bold text-sm">Stay</button>
+        <button onclick="resetToHome()" class="py-3 rounded-xl bg-rose-600 hover:bg-rose-500 font-bold text-sm">Leave Game</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/**
+ * ============================================================================
+ * 1. QUIZ CONTENT: 10 QUESTIONS (EASY -> HARD) + 3 JOKE BREATHERS + FUN FACTS
+ * ============================================================================
+ */
+const QUIZ_ITEMS = [
+  // --- ROUND 1: EASY WARM-UP ---
+  {
+    type: 'question',
+    qNum: 1,
+    totalQ: 10,
+    difficulty: 'Easy • Warm-Up',
+    points: 1000,
+    question: 'Which U.S. President proclaimed Thanksgiving a permanent national holiday in 1863?',
+    options: ['George Washington', 'Abraham Lincoln', 'Thomas Jefferson', 'Franklin D. Roosevelt'],
+    correctIndex: 1,
+    funFact: 'Abraham Lincoln declared Thanksgiving during the Civil War after a 17-year letter campaign by Sarah Josepha Hale—the same author who wrote "Mary Had a Little Lamb"!'
+  },
+  {
+    type: 'question',
+    qNum: 2,
+    totalQ: 10,
+    difficulty: 'Easy • Warm-Up',
+    points: 1000,
+    question: 'What is the traditional horn-shaped basket overflowing with autumn fruits and grains called?',
+    options: ['Cornucopia', 'Amphora', 'Calabash', 'Chalice'],
+    correctIndex: 0,
+    funFact: 'In Greek mythology, the cornucopia ("horn of plenty") belonged to Amalthea, the magical goat that nursed baby Zeus and produced endless food and drink.'
+  },
+  {
+    type: 'question',
+    qNum: 3,
+    totalQ: 10,
+    difficulty: 'Easy • Warm-Up',
+    points: 1000,
+    question: 'Which famous New York City parade has marched every Thanksgiving morning since 1924?',
+    options: ["Gimbel's Autumn Parade", "Macy's Thanksgiving Day Parade", 'Fifth Avenue Harvest March', 'Broadway Balloon Fest'],
+    correctIndex: 1,
+    funFact: 'In its very first year (1924), Macy’s had no giant helium balloons—instead, they borrowed live lions, tigers, bears, and elephants from the Central Park Zoo!'
+  },
+
+  // --- JOKE BREATHER #1 (AFTER Q3) ---
+  {
+    type: 'joke',
+    jokeNum: 1,
+    badge: 'Intermission Laugh Break #1',
+    setup: 'Why did the cranberries turn bright red at Thanksgiving dinner?',
+    punchline: 'Because they saw the turkey dressing! 🦃😳',
+    subtext: 'Take a sip of cider! Medium-difficulty questions are coming up next...'
+  },
+
+  // --- ROUND 2: MEDIUM FEAST & TRADITIONS ---
+  {
+    type: 'question',
+    qNum: 4,
+    totalQ: 10,
+    difficulty: 'Medium • Feast & Traditions',
+    points: 1000,
+    question: 'Which NFL team has hosted a Thanksgiving Day football game almost every year since 1934?',
+    options: ['Dallas Cowboys', 'Green Bay Packers', 'Detroit Lions', 'Chicago Bears'],
+    correctIndex: 2,
+    funFact: 'Detroit radio owner George Richards launched the 1934 Thanksgiving game as a publicity stunt to boost ticket sales—it sold out all 26,000 seats in minutes!'
+  },
+  {
+    type: 'question',
+    qNum: 5,
+    totalQ: 10,
+    difficulty: 'Medium • Feast & Traditions',
+    points: 1000,
+    question: 'Which iconic American convenience meal was invented in 1953 after Swanson overestimated Thanksgiving turkey sales by 260 tons?',
+    options: ['Turkey Pot Pie', 'The TV Dinner', 'Canned Cranberry Sauce', 'Instant Gravy Mix'],
+    correctIndex: 1,
+    funFact: 'Swanson had 10 refrigerated train cars full of unsold frozen turkey. Salesman Gerry Thomas designed an aluminum tray inspired by airline meals and sold 10 million in year one!'
+  },
+  {
+    type: 'question',
+    qNum: 6,
+    totalQ: 10,
+    difficulty: 'Medium • Feast & Traditions',
+    points: 1000,
+    question: 'According to national food & search data, what is America’s #1 most popular Thanksgiving side dish across the most U.S. states?',
+    options: ['Green Bean Casserole', 'Mac and Cheese', 'Stuffing / Dressing', 'Sweet Potato Casserole'],
+    correctIndex: 2,
+    funFact: 'Stuffing (called Dressing in the South) consistently ranks #1 across more U.S. states than any other dish, beating Mashed Potatoes and Mac & Cheese!'
+  },
+
+  // --- JOKE BREATHER #2 (AFTER Q6) ---
+  {
+    type: 'joke',
+    jokeNum: 2,
+    badge: 'Intermission Laugh Break #2',
+    setup: 'What do you call a turkey running at full speed?',
+    punchline: 'Fast food! 🏃‍♂️💨🍗',
+    subtext: 'Stretch those thumbs! Hard history & science questions ahead...'
+  },
+
+  // --- ROUND 3: HARD HISTORY & SCIENCE CURVEBALLS ---
+  {
+    type: 'question',
+    qNum: 7,
+    totalQ: 10,
+    difficulty: 'Hard • History Curveball',
+    points: 1000,
+    question: 'Which beloved Thanksgiving staple was NOT served at the original 1621 Plymouth harvest feast because sugar was scarce and ovens didn’t exist?',
+    options: ['Venison (Deer)', 'Pumpkin Pie', 'Lobster & Shellfish', 'Flint Corn'],
+    correctIndex: 1,
+    funFact: 'Pilgrims didn’t have butter, wheat flour, or ovens to bake pie crusts—instead, they hollowed out pumpkins, filled them with milk, honey, and spices, and roasted them in hot ashes!'
+  },
+  {
+    type: 'question',
+    qNum: 8,
+    totalQ: 10,
+    difficulty: 'Hard • Presidential Trivia',
+    points: 1000,
+    question: 'In 1939, why did President Franklin D. Roosevelt move Thanksgiving a week earlier, sparking two rival holidays ("Franksgiving" vs. traditional)?',
+    options: ['To avoid a major blizzard forecast', 'To lengthen the Christmas shopping season', 'To align with Canadian Thanksgiving', 'To celebrate the end of Prohibition'],
+    correctIndex: 1,
+    funFact: 'November 1939 had five Thursdays, so moving Thanksgiving up gave Great Depression retailers 7 extra shopping days. 23 states adopted FDR’s date, 22 refused, and Texas celebrated both!'
+  },
+  {
+    type: 'question',
+    qNum: 9,
+    totalQ: 10,
+    difficulty: 'Hard • Food Science',
+    points: 1000,
+    question: 'Cheddar cheese actually contains more L-tryptophan than turkey! What is the REAL main cause of the post-Thanksgiving "food coma"?',
+    options: ['Heavy carbs spiking insulin & brain serotonin', 'Natural sedatives in cranberry skins', 'Cold gravy slowing digestion', 'Vitamin D absorption from pumpkin'],
+    correctIndex: 0,
+    funFact: 'A massive carb load (potatoes, rolls, stuffing, pie) triggers an insulin surge that clears competing amino acids from your blood, letting tryptophan flood the brain and turn into melatonin!'
+  },
+
+  // --- JOKE BREATHER #3 (AFTER Q9) ---
+  {
+    type: 'joke',
+    jokeNum: 3,
+    badge: 'Final Stretch Laugh Break #3',
+    setup: 'What sound does a space turkey make?',
+    punchline: 'Hubble, Hubble, Hubble! 🚀🔭🦃',
+    subtext: 'Get ready! Next up is Question 10 — WORTH DOUBLE POINTS (2,000 PTS)!'
+  },
+
+  // --- ROUND 4: BOSS FINALE (2X POINTS) ---
+  {
+    type: 'question',
+    qNum: 10,
+    totalQ: 10,
+    difficulty: 'BOSS FINALE • 2X DOUBLE POINTS!',
+    points: 2000,
+    question: 'Which Founding Father wrote in a 1784 letter that the wild turkey was a "much more respectable Bird" than the Bald Eagle?',
+    options: ['John Adams', 'Benjamin Franklin', 'Alexander Hamilton', 'Thomas Paine'],
+    correctIndex: 1,
+    funFact: 'In a letter to his daughter Sarah Bache, Benjamin Franklin called the Bald Eagle a bird of "bad moral character" that steals fish from hawks, praising the turkey as courageous!'
+  }
+];
+
+const AVATARS = ['🦃', '🥧', '🌽', '🍂', '🦊', '🐿️', '🍎', '🥖', '🌻', '🐻', '🦔', '🍯', '🍁', '🥔', '🧀', '🏈'];
+
+const OPTION_STYLES = [
+  { bg: 'ans-red', shape: '▲', label: 'A' },
+  { bg: 'ans-blue', shape: '◆', label: 'B' },
+  { bg: 'ans-amber', shape: '●', label: 'C' },
+  { bg: 'ans-green', shape: '■', label: 'D' }
+];
+
+/**
+ * ============================================================================
+ * 2. SYNTHESIZED WEB AUDIO SOUND EFFECTS (NO EXTERNAL MP3s NEEDED)
+ * ============================================================================
+ */
+const SoundFX = {
+  ctx: null,
+  muted: false,
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  },
+  playTone(freq, type = 'sine', duration = 0.15, volume = 0.18, delay = 0) {
+    if (this.muted) return;
+    try {
+      this.init();
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+      gain.gain.setValueAtTime(volume, this.ctx.currentTime + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(this.ctx.currentTime + delay);
+      osc.stop(this.ctx.currentTime + delay + duration);
+    } catch (e) {}
+  },
+  tick(urgent = false) {
+    this.playTone(urgent ? 880 : 520, 'triangle', 0.08, urgent ? 0.2 : 0.1);
+  },
+  tap() {
+    this.playTone(620, 'sine', 0.12, 0.2);
+    this.playTone(840, 'sine', 0.15, 0.18, 0.06);
+  },
+  join() {
+    this.playTone(523.25, 'triangle', 0.12, 0.16, 0);
+    this.playTone(659.25, 'triangle', 0.12, 0.16, 0.08);
+    this.playTone(783.99, 'triangle', 0.2, 0.18, 0.16);
+  },
+  revealCorrect() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+      this.playTone(f, 'triangle', 0.22, 0.2, idx * 0.08);
+    });
+  },
+  rimshot() {
+    // Classic Ba-Dum-Tss!
+    this.playTone(180, 'triangle', 0.12, 0.25, 0);
+    this.playTone(140, 'triangle', 0.14, 0.25, 0.15);
+    // White noise cymbal crash
+    if (this.muted) return;
+    try {
+      this.init();
+      const bufferSize = this.ctx.sampleRate * 0.45;
+      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.value = 5000;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.22, this.ctx.currentTime + 0.32);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.75);
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      noise.start(this.ctx.currentTime + 0.32);
+    } catch (e) {}
+  },
+  fanfare() {
+    const notes = [523.25, 523.25, 523.25, 659.25, 783.99, 659.25, 1046.5];
+    const times = [0, 0.13, 0.26, 0.4, 0.56, 0.74, 0.92];
+    notes.forEach((n, i) => this.playTone(n, 'triangle', 0.28, 0.22, times[i]));
+  }
+};
+
+function toggleMute() {
+  SoundFX.muted = !SoundFX.muted;
+  document.getElementById('soundIcon').textContent = SoundFX.muted ? '🔇' : '🔊';
+  showToast(SoundFX.muted ? 'Sound muted' : 'Sound enabled');
+}
+
+/**
+ * ============================================================================
+ * 3. APPLICATION STATE & MULTIPLAYER ENGINE (PEERJS + SOLO/LOCAL MODE)
+ * ============================================================================
+ */
+const state = {
+  role: 'home', // 'home' | 'host' | 'player' | 'solo'
+  roomCode: '',
+  peer: null,
+  connections: {}, // host: { peerId: DataConnection }
+  hostConn: null,  // player: DataConnection to host
+  questionDuration: 20, // seconds per question (Host can choose 15, 20, 30)
+
+  // Game Progression
+  phase: 'lobby', // 'lobby' | 'question' | 'reveal' | 'leaderboard' | 'joke' | 'podium'
+  itemIndex: 0,
+  questionStartTime: 0,
+  timeLeft: 20,
+  timerInterval: null,
+  jokeRevealed: false,
+
+  // Host Players Map: { playerId: { id, name, avatar, score, prevRank, streak, lastDelta, lastCorrect, currentAnswer, answerTimeMs } }
+  players: {},
+
+  // Player / Solo Local State
+  myId: '',
+  myName: '',
+  myAvatar: '🦃',
+  mySelectedAnswer: null,
+  myScore: 0,
+  myRank: 1,
+  myStreak: 0,
+  myLastDelta: 0,
+  myLastCorrect: false,
+  playerScreenData: null // Synced snapshot received from Host
+};
+
+function generateRoomCode() {
+  const words = ['TURK', 'YAMS', 'CORN', 'PIES', 'FEAST', 'FALL', 'LEAF', 'COZY', 'GOLD', 'WISH'];
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  if (Math.random() < 0.65) {
+    return words[Math.floor(Math.random() * words.length)];
+  }
+  let code = '';
+  for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+
+function showToast(msg, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  const colors = type === 'error'
+    ? 'bg-rose-600/95 border-rose-300/40 text-white'
+    : 'bg-[#3D1D16]/95 border-amber-400/40 text-amber-100';
+  el.className = `px-4 py-3 rounded-2xl border shadow-xl text-sm font-bold text-center animate-pop backdrop-blur-md ${colors}`;
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 0.25s ease';
+    setTimeout(() => el.remove(), 260);
+  }, 2800);
+}
+
+function openHowToPlayModal() {
+  document.getElementById('howToModal').classList.remove('hidden');
+}
+function closeHowToPlayModal() {
+  document.getElementById('howToModal').classList.add('hidden');
+}
+function confirmReturnHome() {
+  if (state.role === 'home') return;
+  document.getElementById('confirmModal').classList.remove('hidden');
+}
+function closeConfirmModal() {
+  document.getElementById('confirmModal').classList.add('hidden');
+}
+
+function resetToHome() {
+  closeConfirmModal();
+  clearInterval(state.timerInterval);
+  if (state.peer) {
+    try { state.peer.destroy(); } catch (e) {}
+    state.peer = null;
+  }
+  state.role = 'home';
+  state.roomCode = '';
+  state.connections = {};
+  state.hostConn = null;
+  state.players = {};
+  state.phase = 'lobby';
+  state.itemIndex = 0;
+  document.getElementById('headerRoomBadge').classList.add('hidden');
+  document.getElementById('headerRoomBadge').classList.remove('flex');
+  // Clear URL query param cleanly (safely guarded for blob:/sandboxed iframe previews)
+  try {
+    if (
+      window.location.protocol !== 'blob:' &&
+      window.location.protocol !== 'about:' &&
+      window.history &&
+      window.history.replaceState
+    ) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  } catch (err) {
+    // Ignore history state restrictions inside sandboxed preview frames
+  }
+  render();
+}
+
+/**
+ * ============================================================================
+ * 4. HOST MODE LOGIC (PEERJS SERVERLESS HUB FOR 30+ GUESTS)
+ * ============================================================================
+ */
+function startHostSetup() {
+  SoundFX.init();
+  state.role = 'host';
+  state.phase = 'lobby';
+  state.players = {};
+  state.itemIndex = 0;
+  state.roomCode = generateRoomCode();
+  initHostPeer(state.roomCode);
+  render();
+}
+
+function initHostPeer(code, attempt = 1) {
+  if (state.peer) {
+    try { state.peer.destroy(); } catch (e) {}
+  }
+
+  // Detect sandboxed Canvas / blob preview frames where external WebSockets are blocked
+  const isSandboxedPreview =
+    window.location.protocol === 'blob:' ||
+    window.location.protocol === 'about:' ||
+    window.location.origin === 'null';
+
+  if (isSandboxedPreview || typeof Peer === 'undefined') {
+    state.roomCode = code;
+    const badge = document.getElementById('headerRoomBadge');
+    badge.classList.remove('hidden');
+    badge.classList.add('flex');
+    document.getElementById('headerRoomCode').textContent = code;
+    setupLocalBroadcastFallback(code, 'host');
+    showToast('Preview Mode active: Use "+ Test Crowd" or open another tab to test!', 'info');
+    render();
+    return;
+  }
+
+  try {
+    const peerId = `gobblequest-2026-${code}`;
+    const peer = new Peer(peerId, { debug: 0 });
+    state.peer = peer;
+
+    peer.on('open', () => {
+      state.roomCode = code;
+      const badge = document.getElementById('headerRoomBadge');
+      badge.classList.remove('hidden');
+      badge.classList.add('flex');
+      document.getElementById('headerRoomCode').textContent = code;
+      render();
+    });
+
+    peer.on('connection', (conn) => {
+      conn.on('data', (data) => handleHostIncomingData(conn, data));
+      conn.on('close', () => {
+        delete state.connections[conn.peer];
+      });
+    });
+
+    peer.on('error', (err) => {
+      if (err && err.type === 'unavailable-id' && attempt < 5) {
+        const newCode = generateRoomCode();
+        initHostPeer(newCode, attempt + 1);
+      } else {
+        setupLocalBroadcastFallback(code, 'host');
+        render();
+      }
+    });
+  } catch (err) {
+    setupLocalBroadcastFallback(code, 'host');
+    render();
+  }
+}
+
+// Local BroadcastChannel fallback so multi-tab testing works even when WebSockets are blocked
+function setupLocalBroadcastFallback(code, role) {
+  if (state.bc) {
+    try { state.bc.close(); } catch (e) {}
+  }
+  if (typeof BroadcastChannel === 'undefined') return;
+  const bc = new BroadcastChannel(`gobblequest-${code}`);
+  state.bc = bc;
+
+  if (role === 'host') {
+    bc.onmessage = (ev) => {
+      const data = ev.data;
+      if (!data || !data.type) return;
+      const virtualConn = {
+        peer: data.playerId,
+        open: true,
+        send: (msg) => bc.postMessage({ ...msg, targetPlayerId: data.playerId })
+      };
+      handleHostIncomingData(virtualConn, data);
+    };
+  }
+}
+
+function broadcastToAllPlayers() {
+  Object.keys(state.players).forEach(pid => sendSyncToPlayer(pid));
+}
+
+function sendSyncToPlayer(pid) {
+  const conn = state.connections[pid];
+  const player = state.players[pid];
+  if (!conn || !conn.open || !player) return;
+
+  const ranked = getRankedPlayers();
+  const rankIdx = ranked.findIndex(p => p.id === pid);
+  const currentItem = QUIZ_ITEMS[state.itemIndex];
+
+  conn.send({
+    type: 'STATE_SYNC',
+    phase: state.phase,
+    itemIndex: state.itemIndex,
+    item: currentItem,
+    jokeRevealed: state.jokeRevealed,
+    timeLeft: state.timeLeft,
+    player: {
+      score: player.score,
+      rank: rankIdx >= 0 ? rankIdx + 1 : 1,
+      totalPlayers: ranked.length,
+      streak: player.streak,
+      lastDelta: player.lastDelta,
+      lastCorrect: player.lastCorrect,
+      currentAnswer: player.currentAnswer
+    }
+  });
+}
+
+function startHostQuestion(index) {
+  state.itemIndex = index;
+  const item = QUIZ_ITEMS[index];
+
+  if (item.type === 'joke') {
+    state.phase = 'joke';
+    state.jokeRevealed = false;
+    broadcastToAllPlayers();
+    render();
+    return;
+  }
+
+  // Reset player answers for this question
+  Object.values(state.players).forEach(p => {
+    p.currentAnswer = null;
+    p.answerTimeMs = null;
+    p.lastDelta = 0;
+    p.lastCorrect = false;
+  });
+
+  state.phase = 'question';
+  state.timeLeft = state.questionDuration;
+  state.questionStartTime = Date.now();
+  broadcastToAllPlayers();
+  render();
+
+  clearInterval(state.timerInterval);
+  state.timerInterval = setInterval(() => {
+    state.timeLeft--;
+    if (state.timeLeft > 0) {
+      if (state.timeLeft <= 5) SoundFX.tick(true);
+      updateHostTimerUI();
+    } else {
+      clearInterval(state.timerInterval);
+      revealHostAnswer();
+    }
+  }, 1000);
+}
+
+function revealHostAnswer() {
+  clearInterval(state.timerInterval);
+  const item = QUIZ_ITEMS[state.itemIndex];
+  const maxMs = state.questionDuration * 1000;
+
+  // Save previous ranks before updating scores
+  const beforeRanked = getRankedPlayers();
+  beforeRanked.forEach((p, idx) => { p.prevRank = idx + 1; });
+
+  // Calculate Kahoot-style speed + accuracy scores
+  Object.values(state.players).forEach(p => {
+    if (p.currentAnswer === item.correctIndex) {
+      const responseRatio = Math.min(1, Math.max(0, (p.answerTimeMs || maxMs) / maxMs));
+      // Authentic Kahoot curve: 100% points at 0s -> 50% points at max time
+      const speedPoints = Math.round(item.points * (1 - responseRatio / 2));
+      const streakBonus = p.streak * 100;
+      const totalEarned = speedPoints + streakBonus;
+
+      p.score += totalEarned;
+      p.streak += 1;
+      p.lastDelta = totalEarned;
+      p.lastCorrect = true;
+    } else {
+      p.streak = 0;
+      p.lastDelta = 0;
+      p.lastCorrect = false;
+    }
+  });
+
+  state.phase = 'reveal';
+  SoundFX.revealCorrect();
+  broadcastToAllPlayers();
+  render();
+}
+
+function hostRevealJokePunchline() {
+  state.jokeRevealed = true;
+  SoundFX.rimshot();
+  broadcastToAllPlayers();
+  render();
+}
+
+function hostNextStep() {
+  if (state.phase === 'reveal') {
+    // Show Leaderboard after every question except Q10 (which goes straight to Podium!)
+    if (state.itemIndex >= QUIZ_ITEMS.length - 1) {
+      state.phase = 'podium';
+      SoundFX.fanfare();
+      launchConfetti();
+      broadcastToAllPlayers();
+      render();
+    } else {
+      state.phase = 'leaderboard';
+      broadcastToAllPlayers();
+      render();
+    }
+  } else if (state.phase === 'leaderboard' || state.phase === 'joke') {
+    const nextIdx = state.itemIndex + 1;
+    if (nextIdx < QUIZ_ITEMS.length) {
+      startHostQuestion(nextIdx);
+    } else {
+      state.phase = 'podium';
+      SoundFX.fanfare();
+      launchConfetti();
+      broadcastToAllPlayers();
+      render();
+    }
+  }
+}
+
+function getRankedPlayers() {
+  return Object.values(state.players).sort((a, b) => b.score - a.score);
+}
+
+/**
+ * ============================================================================
+ * 5. PLAYER PHONE CONTROLLER LOGIC
+ * ============================================================================
+ */
+function openPlayerJoinForm(prefillCode = '') {
+  SoundFX.init();
+  state.role = 'player';
+  state.phase = 'join_form';
+  state.roomCode = prefillCode.toUpperCase();
+  if (!state.myId) {
+    state.myId = 'player-' + Math.random().toString(36).substring(2, 10);
+  }
+  render();
+}
+
+function connectPlayerToHost(e) {
+  if (e) e.preventDefault();
+  SoundFX.init();
+
+  const codeInput = document.getElementById('joinRoomInput');
+  const nameInput = document.getElementById('joinNameInput');
+  const code = (codeInput ? codeInput.value : state.roomCode).trim().toUpperCase();
+  const name = (nameInput ? nameInput.value : state.myName).trim();
+
+  if (code.length < 3) {
+    showToast('Please enter the 4-letter Room Code shown on the Host screen.', 'error');
+    return;
+  }
+  if (!name) {
+    showToast('Please enter your nickname so everyone knows who you are!', 'error');
+    return;
+  }
+
+  state.roomCode = code;
+  state.myName = name;
+  state.phase = 'connecting';
+  render();
+
+  if (state.peer) {
+    try { state.peer.destroy(); } catch (err) {}
+  }
+
+  const isSandboxedPreview =
+    window.location.protocol === 'blob:' ||
+    window.location.protocol === 'about:' ||
+    window.location.origin === 'null';
+
+  if (isSandboxedPreview || typeof Peer === 'undefined') {
+    connectViaBroadcastFallback(code);
+    return;
+  }
+
+  try {
+    const peer = new Peer({ debug: 0 });
+    state.peer = peer;
+
+    peer.on('open', () => {
+      const hostPeerId = `gobblequest-2026-${code}`;
+      const conn = peer.connect(hostPeerId, { reliable: true });
+      state.hostConn = conn;
+
+      const timeout = setTimeout(() => {
+        if (state.phase === 'connecting') {
+          showToast(`Could not find room "${code}". Double-check the Host screen!`, 'error');
+          state.phase = 'join_form';
+          render();
+        }
+      }, 7000);
+
+      conn.on('open', () => {
+        clearTimeout(timeout);
+        onPlayerConnected(code, (payload) => conn.send(payload));
+      });
+
+      conn.on('data', (data) => handlePlayerIncomingData(data));
+
+      conn.on('close', () => {
+        showToast('Disconnected from Host screen.', 'error');
+      });
+    });
+
+    peer.on('error', () => {
+      connectViaBroadcastFallback(code);
+    });
+  } catch (err) {
+    connectViaBroadcastFallback(code);
+  }
+}
+
+function connectViaBroadcastFallback(code) {
+  if (typeof BroadcastChannel === 'undefined') {
+    showToast('WebSockets are restricted in preview. Host this HTML file online to connect phones!', 'error');
+    state.phase = 'join_form';
+    render();
+    return;
+  }
+  const bc = new BroadcastChannel(`gobblequest-${code}`);
+  state.bc = bc;
+  state.hostConn = {
+    open: true,
+    send: (payload) => bc.postMessage(payload)
+  };
+  bc.onmessage = (ev) => {
+    const data = ev.data;
+    if (data && data.targetPlayerId && data.targetPlayerId !== state.myId) return;
+    handlePlayerIncomingData(data);
+  };
+  onPlayerConnected(code, (payload) => bc.postMessage(payload));
+}
+
+function onPlayerConnected(code, sendFn) {
+  const badge = document.getElementById('headerRoomBadge');
+  badge.classList.remove('hidden');
+  badge.classList.add('flex');
+  document.getElementById('headerRoomCode').textContent = code;
+
+  sendFn({
+    type: 'JOIN',
+    playerId: state.myId,
+    name: state.myName,
+    avatar: state.myAvatar
+  });
+  SoundFX.join();
+  state.phase = 'lobby';
+  render();
+}
+
+function handlePlayerIncomingData(data) {
+  if (!data || !data.type) return;
+  if (data.type === 'ANSWER_ACK') {
+    state.mySelectedAnswer = data.optionIndex;
+    render();
+  }
+  if (data.type === 'STATE_SYNC') {
+    if (state.phase !== data.phase || state.itemIndex !== data.itemIndex) {
+      if (data.phase === 'question') {
+        state.mySelectedAnswer = null;
+      }
+      if (data.phase === 'podium') {
+        launchConfetti();
+      }
+    }
+    state.phase = data.phase;
+    state.itemIndex = data.itemIndex;
+    state.jokeRevealed = data.jokeRevealed;
+    state.playerScreenData = data;
+    if (data.player) {
+      state.myScore = data.player.score;
+      state.myRank = data.player.rank;
+      state.myStreak = data.player.streak;
+      state.myLastDelta = data.player.lastDelta;
+      state.myLastCorrect = data.player.lastCorrect;
+      if (data.player.currentAnswer !== null) {
+        state.mySelectedAnswer = data.player.currentAnswer;
+      }
+    }
+    render();
+  }
+}
+
+/**
+ * ============================================================================
+ * 7. UI RENDERING ENGINE
+ * ============================================================================
+ */
+function render() {
+  const root = document.getElementById('appRoot');
+  if (state.role === 'home') {
+    root.innerHTML = renderHomeScreen();
+  } else if (state.role === 'host') {
+    root.innerHTML = renderHostScreen();
+    if (state.phase === 'lobby') mountLobbyQRCode();
+  } else if (state.role === 'player') {
+    root.innerHTML = renderPlayerScreen();
+  } else if (state.role === 'solo') {
+    root.innerHTML = renderSoloScreen();
+  }
+}
+
+/* -------------------- HOME SCREEN -------------------- */
+function renderHomeScreen() {
+  return `
+    <div class="max-w-3xl mx-auto w-full text-center animate-pop space-y-7">
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-200 text-xs sm:text-sm font-bold">
+        <span>🍂 10 Questions • 3 Turkey Jokes • Fun Facts • Speed Scoring</span>
+      </div>
+
+      <div class="space-y-3">
+        <div class="text-6xl sm:text-7xl animate-float">🦃🥧🍂</div>
+        <h1 class="font-display text-4xl sm:text-6xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-br from-amber-200 via-amber-400 to-orange-500">
+          Thanksgiving Party Trivia
+        </h1>
+        <p class="text-base sm:text-lg text-amber-100/80 max-w-xl mx-auto">
+          Built for <strong>30+ guests</strong>! Put the Host screen on your TV or laptop, and let everyone join instantly from their phone—no app download needed.
+        </p>
+      </div>
+
+      <!-- Primary Action Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 pt-2">
+        <button onclick="startHostSetup()" class="group text-left p-6 rounded-3xl bg-gradient-to-br from-amber-500 to-orange-600 text-stone-950 shadow-2xl hover:brightness-105 transition transform hover:-translate-y-1">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-4xl">📺</span>
+            <span class="px-3 py-1 rounded-full bg-black/15 text-xs font-extrabold uppercase tracking-wider">TV / Laptop</span>
+          </div>
+          <h2 class="font-display text-2xl font-black mb-1">Host Party Game</h2>
+          <p class="text-sm font-semibold text-stone-900/85">Create a Room Code & QR Code for up to 30+ players on their phones.</p>
+        </button>
+
+        <button onclick="openPlayerJoinForm()" class="group text-left p-6 rounded-3xl bg-[#381B14] border-2 border-amber-400/40 hover:border-amber-400 text-amber-50 shadow-2xl transition transform hover:-translate-y-1">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-4xl">📱</span>
+            <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-extrabold uppercase tracking-wider">Guest Phone</span>
+          </div>
+          <h2 class="font-display text-2xl font-black text-amber-300 mb-1">Join on Phone</h2>
+          <p class="text-sm text-amber-100/80">Enter the 4-letter Room Code shown on the Host screen to play along.</p>
+        </button>
+      </div>
+
+      <!-- Solo / Quick Test Bar -->
+      <div class="pt-2">
+        <button onclick="startSoloMode()" class="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-sm font-bold text-amber-200 transition">
+          <span>⚡</span>
+          <span>Solo Preview / Pass & Play Mode (Test All 10 Questions & Jokes Now)</span>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+/* -------------------- HOST SCREENS (TV / LAPTOP) -------------------- */
+function renderHostScreen() {
+  const players = getRankedPlayers();
+  const item = QUIZ_ITEMS[state.itemIndex];
+
+  // 1. HOST LOBBY
+  if (state.phase === 'lobby') {
+    const rawUrl = state.customBaseUrl || `${window.location.origin}${window.location.pathname}`;
+    const isUnreachableOnPhone =
+      window.location.protocol === 'file:' ||
+      window.location.protocol === 'blob:' ||
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1';
+    const joinUrl = `${rawUrl.split('?')[0]}?room=${state.roomCode}`;
+    return `
+      <div class="w-full space-y-6 animate-pop">
+        ${isUnreachableOnPhone && !state.customBaseUrl ? `
+          <div class="bg-amber-500/20 border-2 border-amber-400 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-left">
+            <div class="text-xs sm:text-sm text-amber-100">
+              <strong class="text-amber-300 block">⚠️ Local / Preview Link Detected (${window.location.protocol}//${window.location.hostname || 'local'})</strong>
+              Phones cannot open <code class="bg-black/40 px-1.5 py-0.5 rounded">localhost</code> or <code class="bg-black/40 px-1.5 py-0.5 rounded">file://</code> links. Host this file on a free link (like <strong>Netlify Drop</strong> or <strong>GitHub Pages</strong>) or enter your computer's local Wi-Fi IP below:
+            </div>
+            <button onclick="promptCustomHostUrl()" class="shrink-0 px-4 py-2.5 rounded-xl bg-amber-400 text-stone-950 font-extrabold text-xs hover:brightness-110 transition">
+              Set Phone URL / IP
+            </button>
+          </div>
+        ` : ''}
+
+        <!-- Top Join Banner -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 bg-[#331812] border border-amber-500/30 rounded-3xl p-5 sm:p-7 shadow-2xl items-center">
+          <div class="lg:col-span-7 space-y-3 text-center lg:text-left">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold uppercase tracking-wider">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+              Lobby Open for 30+ Players
+            </div>
+            <h2 class="font-display text-2xl sm:text-4xl font-black text-amber-200">
+              Join on your phone!
+            </h2>
+            <p class="text-sm sm:text-base text-amber-100/80">
+              Scan the QR code or open this webpage on your phone, tap <strong>"Join on Phone"</strong>, and enter:
+            </p>
+            <div class="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
+              <div class="px-6 py-3 rounded-2xl bg-black/40 border-2 border-amber-400 animate-pulse-glow">
+                <span class="block text-[11px] uppercase tracking-widest text-amber-300/80 font-bold">Room Code</span>
+                <span class="font-mono text-4xl sm:text-5xl font-black tracking-widest text-white">${state.roomCode || '...'}</span>
+              </div>
+              <button onclick="copyJoinLink('${joinUrl}')" class="px-4 py-3.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-bold text-amber-200 transition">
+                📋 Copy Invite Link
+              </button>
+            </div>
+          </div>
+
+          <!-- QR Code Box -->
+          <div class="lg:col-span-5 flex flex-col items-center justify-center bg-white p-4 rounded-2xl shadow-inner mx-auto">
+            <div id="lobbyQrCode" class="w-40 h-40 sm:w-44 sm:h-44 flex items-center justify-center"></div>
+            <span class="mt-2 text-xs font-extrabold text-stone-800 tracking-wide">SCAN TO JOIN INSTANTLY</span>
+            <button onclick="promptCustomHostUrl()" class="mt-1 text-[11px] font-bold text-amber-700 underline">
+              Edit QR Link
+            </button>
+          </div>
+        </div>
+
+        <!-- Connected Players Wall (Supports 30+ cleanly) -->
+        <div class="bg-[#2B140F]/80 border border-white/10 rounded-3xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-display text-lg font-bold text-amber-300">Guests at the Table (${players.length})</h3>
+            <span class="text-xs text-amber-100/60">Waiting for players to hop in...</span>
+          </div>
+          ${players.length === 0 ? `
+            <div class="py-10 text-center text-amber-100/50 text-sm">
+              No guests connected yet — scan the QR code or share code <strong class="text-amber-300">${state.roomCode}</strong>!
+            </div>
+          ` : `
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-2.5 max-h-64 overflow-y-auto pr-1">
+              ${players.map(p => `
+                <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 border border-amber-400/20 animate-pop">
+                  <span class="text-xl">${p.avatar}</span>
+                  <span class="font-bold text-xs sm:text-sm truncate text-amber-50">${escapeHtml(p.name)}</span>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      </div>
+    `;
+  }
+
+  // 2. HOST QUESTION SCREEN
+  if (state.phase === 'question') {
+    const answeredCount = players.filter(p => p.currentAnswer !== null).length;
+    const isBoss = item.points > 1000;
+    return `
+      <div class="w-full space-y-5 animate-pop">
+        <!-- Header Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span class="px-3.5 py-1.5 rounded-full font-extrabold text-xs sm:text-sm ${isBoss ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-stone-950 animate-pulse' : 'bg-amber-500/20 border border-amber-400/30 text-amber-200'}">
+              Question ${item.qNum} of ${item.totalQ} • ${item.difficulty}
+            </span>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div id="hostAnswerCounter" class="px-4 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs sm:text-sm font-extrabold text-emerald-300">
+              ✅ ${answeredCount} / ${players.length} Answered
+            </div>
+            <button onclick="revealHostAnswer()" class="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-amber-200">
+              Skip Timer ⏭
+            </button>
+          </div>
+        </div>
+
+        <!-- Countdown Progress Bar -->
+        <div class="w-full h-3.5 bg-black/40 rounded-full overflow-hidden border border-white/10">
+          <div id="hostTimerBar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-1000 ease-linear" style="width: ${(state.timeLeft / state.questionDuration) * 100}%"></div>
+        </div>
+
+        <!-- Question Card -->
+        <div class="bg-[#361A14] border-2 border-amber-500/30 rounded-3xl p-6 sm:p-10 text-center shadow-2xl relative">
+          <div id="hostTimerBadge" class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-amber-500 text-stone-950 font-display font-black text-2xl sm:text-3xl flex items-center justify-center mx-auto mb-4 shadow-lg">
+            ${state.timeLeft}
+          </div>
+          <h2 class="font-display text-2xl sm:text-4xl font-black text-white leading-snug max-w-4xl mx-auto">
+            ${escapeHtml(item.question)}
+          </h2>
+        </div>
+
+        <!-- 4 Kahoot-Style Color Answer Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+          ${item.options.map((opt, idx) => {
+            const st = OPTION_STYLES[idx];
+            return `
+              <div class="${st.bg} rounded-2xl p-5 sm:p-6 flex items-center gap-4 shadow-xl border border-white/20">
+                <span class="w-11 h-11 rounded-xl bg-black/25 flex items-center justify-center text-2xl font-black shrink-0">${st.shape}</span>
+                <span class="text-lg sm:text-2xl font-extrabold text-white leading-tight">${escapeHtml(opt)}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // 3. HOST ANSWER REVEAL + VOTE DISTRIBUTION + FUN FACT
+  if (state.phase === 'reveal') {
+    const counts = [0, 0, 0, 0];
+    players.forEach(p => {
+      if (p.currentAnswer !== null && p.currentAnswer >= 0 && p.currentAnswer <= 3) {
+        counts[p.currentAnswer]++;
+      }
+    });
+    const maxCount = Math.max(1, ...counts);
+
+    return `
+      <div class="w-full space-y-5 animate-pop">
+        <div class="flex items-center justify-between">
+          <span class="px-3.5 py-1.5 rounded-full bg-amber-500/20 text-amber-200 text-xs sm:text-sm font-extrabold">
+            Question ${item.qNum} Results
+          </span>
+          <button onclick="hostNextStep()" class="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-stone-950 font-black text-sm sm:text-base shadow-xl hover:brightness-110 transition">
+            ${state.itemIndex >= QUIZ_ITEMS.length - 1 ? 'Show Final Podium 🏆' : 'Next: Leaderboard 📊'}
+          </button>
+        </div>
+
+        <!-- Question Recap -->
+        <h2 class="font-display text-xl sm:text-3xl font-black text-center text-amber-100">
+          ${escapeHtml(item.question)}
+        </h2>
+
+        <!-- Vote Bar Chart + Correct Highlight -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          ${item.options.map((opt, idx) => {
+            const st = OPTION_STYLES[idx];
+            const isCorrect = idx === item.correctIndex;
+            const pct = Math.round((counts[idx] / Math.max(1, players.length)) * 100);
+            return `
+              <div class="${st.bg} rounded-2xl p-4 sm:p-5 border-4 ${isCorrect ? 'border-white scale-[1.01] shadow-2xl' : 'border-transparent opacity-45'} transition relative overflow-hidden">
+                <div class="flex items-center justify-between gap-3 relative z-10">
+                  <div class="flex items-center gap-3">
+                    <span class="w-9 h-9 rounded-lg bg-black/25 flex items-center justify-center font-black">${st.shape}</span>
+                    <span class="font-extrabold text-base sm:text-xl">${escapeHtml(opt)}</span>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="px-2.5 py-1 rounded-lg bg-black/30 font-mono font-black text-sm">${counts[idx]} (${pct}%)</span>
+                    ${isCorrect ? '<span class="text-2xl">✅</span>' : ''}
+                  </div>
+                </div>
+                <div class="mt-3 h-2 w-full bg-black/25 rounded-full overflow-hidden">
+                  <div class="h-full bg-white/80 rounded-full" style="width: ${(counts[idx] / maxCount) * 100}%"></div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <!-- Thanksgiving Fun Fact Callout -->
+        <div class="bg-gradient-to-r from-amber-500/20 via-orange-500/20 to-amber-500/20 border-2 border-amber-400/50 rounded-3xl p-5 sm:p-6 flex items-start gap-4 shadow-xl">
+          <div class="text-3xl sm:text-4xl shrink-0">💡</div>
+          <div>
+            <h3 class="font-display text-base sm:text-lg font-black text-amber-300 uppercase tracking-wide mb-1">Thanksgiving Fun Fact</h3>
+            <p class="text-sm sm:text-lg text-amber-50 font-medium leading-relaxed">${escapeHtml(item.funFact)}</p>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 4. HOST TOP-5 LEADERBOARD
+  if (state.phase === 'leaderboard') {
+    const topPlayers = players.slice(0, 6);
+    const nextItem = QUIZ_ITEMS[state.itemIndex + 1];
+    return `
+      <div class="max-w-3xl mx-auto w-full space-y-6 animate-pop">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="font-display text-3xl sm:text-4xl font-black text-amber-300">🏆 Top Standings</h2>
+            <p class="text-xs sm:text-sm text-amber-100/70">After Question ${item.qNum} of ${item.totalQ}</p>
+          </div>
+          <button onclick="hostNextStep()" class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-600 text-white font-black text-sm sm:text-base shadow-xl hover:brightness-110 transition">
+            ${nextItem && nextItem.type === 'joke' ? 'Next: Turkey Joke Break 😂' : 'Next Question ➡️'}
+          </button>
+        </div>
+
+        <div class="space-y-2.5">
+          ${topPlayers.length === 0 ? `<p class="text-center py-8 text-amber-100/60">No players on the board yet.</p>` : topPlayers.map((p, idx) => {
+            const rank = idx + 1;
+            const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
+            return `
+              <div class="flex items-center justify-between p-4 rounded-2xl ${rank === 1 ? 'bg-gradient-to-r from-amber-500/30 to-orange-500/20 border-2 border-amber-400' : 'bg-[#331812] border border-white/10'} shadow-lg">
+                <div class="flex items-center gap-3.5">
+                  <span class="w-9 text-center font-display font-black text-xl text-amber-300">${medal}</span>
+                  <span class="text-2xl sm:text-3xl">${p.avatar}</span>
+                  <div>
+                    <div class="font-extrabold text-base sm:text-lg text-white flex items-center gap-2">
+                      <span>${escapeHtml(p.name)}</span>
+                      ${p.streak >= 2 ? `<span class="text-xs px-2 py-0.5 rounded-full bg-orange-500/30 text-orange-200 font-bold">🔥 ${p.streak}x</span>` : ''}
+                    </div>
+                    ${p.lastDelta > 0 ? `<span class="text-xs font-bold text-emerald-400">+${p.lastDelta} pts</span>` : `<span class="text-xs text-amber-100/40">+0 pts</span>`}
+                  </div>
+                </div>
+                <div class="font-mono font-black text-xl sm:text-2xl text-amber-300">
+                  ${p.score.toLocaleString()}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // 5. HOST JOKE BREATHER (AFTER Q3, Q6, Q9)
+  if (state.phase === 'joke') {
+    return `
+      <div class="max-w-3xl mx-auto w-full text-center space-y-6 animate-pop">
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs sm:text-sm font-extrabold uppercase tracking-wider">
+          😂 ${item.badge}
+        </div>
+
+        <div class="bg-[#361913] border-2 border-amber-400/40 rounded-3xl p-7 sm:p-12 shadow-2xl space-y-6">
+          <div class="text-5xl sm:text-6xl animate-float">🦃🎤</div>
+          <h2 class="font-display text-2xl sm:text-4xl font-black text-white leading-snug">
+            “${escapeHtml(item.setup)}”
+          </h2>
+
+          ${state.jokeRevealed ? `
+            <div class="p-6 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-stone-950 animate-pop shadow-xl">
+              <p class="font-display text-2xl sm:text-4xl font-black">${escapeHtml(item.punchline)}</p>
+            </div>
+            <p class="text-sm sm:text-base text-amber-200/80 font-semibold">${escapeHtml(item.subtext)}</p>
+          ` : `
+            <button onclick="hostRevealJokePunchline()" class="px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-stone-950 font-black text-lg sm:text-xl shadow-xl hover:scale-105 transition">
+              🥁 Reveal Punchline!
+            </button>
+          `}
+        </div>
+
+        ${state.jokeRevealed ? `
+          <button onclick="hostNextStep()" class="px-8 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black text-base sm:text-lg shadow-xl transition">
+            Continue to Question ${QUIZ_ITEMS[state.itemIndex + 1].qNum} ➡️
+          </button>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  // 6. HOST FINAL CHAMPIONSHIP PODIUM
+  if (state.phase === 'podium') {
+    const top3 = players.slice(0, 3);
+    const rest = players.slice(3);
+    return `
+      <div class="max-w-4xl mx-auto w-full text-center space-y-7 animate-pop">
+        <div>
+          <span class="px-4 py-1.5 rounded-full bg-amber-500/20 text-amber-300 text-xs font-extrabold uppercase tracking-widest">Final Results</span>
+          <h2 class="font-display text-4xl sm:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-400 to-orange-500 mt-2">
+            Thanksgiving Champions!
+          </h2>
+        </div>
+
+        <!-- 3-Step Podium -->
+        <div class="grid grid-cols-3 gap-3 sm:gap-5 items-end max-w-2xl mx-auto pt-4">
+          <!-- 2nd Place -->
+          <div class="flex flex-col items-center">
+            ${top3[1] ? `
+              <div class="text-4xl mb-1">${top3[1].avatar}</div>
+              <div class="font-extrabold text-sm sm:text-base truncate max-w-full px-1">${escapeHtml(top3[1].name)}</div>
+              <div class="font-mono text-xs sm:text-sm text-amber-200 font-bold mb-2">${top3[1].score.toLocaleString()}</div>
+            ` : '<div class="text-sm text-white/40 mb-2">—</div>'}
+            <div class="w-full h-28 sm:h-36 rounded-t-2xl bg-gradient-to-b from-slate-300 to-slate-500 text-stone-950 flex flex-col items-center justify-center shadow-xl">
+              <span class="text-3xl sm:text-4xl">🥈</span>
+              <span class="font-display font-black text-xl">2nd</span>
+            </div>
+          </div>
+
+          <!-- 1st Place -->
+          <div class="flex flex-col items-center">
+            ${top3[0] ? `
+              <div class="text-5xl mb-1 animate-bounce">${top3[0].avatar}</div>
+              <div class="font-black text-base sm:text-xl text-amber-300 truncate max-w-full px-1">${escapeHtml(top3[0].name)}</div>
+              <div class="font-mono text-sm sm:text-base text-white font-black mb-2">${top3[0].score.toLocaleString()}</div>
+            ` : '<div class="text-sm text-white/40 mb-2">—</div>'}
+            <div class="w-full h-36 sm:h-48 rounded-t-2xl bg-gradient-to-b from-amber-300 via-amber-500 to-orange-600 text-stone-950 flex flex-col items-center justify-center shadow-2xl">
+              <span class="text-4xl sm:text-5xl">👑</span>
+              <span class="font-display font-black text-2xl">1st</span>
+            </div>
+          </div>
+
+          <!-- 3rd Place -->
+          <div class="flex flex-col items-center">
+            ${top3[2] ? `
+              <div class="text-4xl mb-1">${top3[2].avatar}</div>
+              <div class="font-extrabold text-sm sm:text-base truncate max-w-full px-1">${escapeHtml(top3[2].name)}</div>
+              <div class="font-mono text-xs sm:text-sm text-amber-200 font-bold mb-2">${top3[2].score.toLocaleString()}</div>
+            ` : '<div class="text-sm text-white/40 mb-2">—</div>'}
+            <div class="w-full h-24 sm:h-28 rounded-t-2xl bg-gradient-to-b from-amber-700 to-amber-900 text-amber-100 flex flex-col items-center justify-center shadow-xl">
+              <span class="text-3xl sm:text-4xl">🥉</span>
+              <span class="font-display font-black text-xl">3rd</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Full 30-Player Scoreboard -->
+        ${rest.length > 0 ? `
+          <div class="bg-[#331812] border border-white/10 rounded-3xl p-5 max-w-2xl mx-auto text-left">
+            <h3 class="font-display text-base font-bold text-amber-300 mb-3">Full Leaderboard</h3>
+            <div class="space-y-2 max-h-56 overflow-y-auto pr-1">
+              ${rest.map((p, i) => `
+                <div class="flex items-center justify-between px-3.5 py-2 rounded-xl bg-white/5 text-sm">
+                  <div class="flex items-center gap-2.5">
+                    <span class="font-mono font-bold text-amber-300/80 w-6">#${i + 4}</span>
+                    <span>${p.avatar}</span>
+                    <span class="font-bold">${escapeHtml(p.name)}</span>
+                  </div>
+                  <span class="font-mono font-extrabold text-amber-200">${p.score.toLocaleString()}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="flex justify-center gap-3 pt-2">
+          <button onclick="launchConfetti()" class="px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/15 font-bold text-sm">🎉 Celebrate Again</button>
+          <button onclick="resetToHome()" class="px-6 py-3 rounded-2xl bg-amber-500 text-stone-950 font-black text-sm">Play Another Round</button>
+        </div>
+      </div>
+    `;
+  }
+}
+
+/* -------------------- PLAYER PHONE SCREENS -------------------- */
+function renderPlayerScreen() {
+  // 1. JOIN FORM
+  if (state.phase === 'join_form' || state.phase === 'connecting') {
+    const isConnecting = state.phase === 'connecting';
+    return `
+      <form onsubmit="connectPlayerToHost(event)" class="max-w-md mx-auto w-full bg-[#331812] border border-amber-500/30 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5 animate-pop">
+        <div class="text-center">
+          <span class="text-4xl">📱🦃</span>
+          <h2 class="font-display text-2xl sm:text-3xl font-black text-amber-300 mt-1">Join the Feast</h2>
+          <p class="text-xs sm:text-sm text-amber-100/75">Enter the 4-letter Room Code on the TV/Host screen</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-extrabold uppercase tracking-wider text-amber-200 mb-1.5">Room Code</label>
+          <input id="joinRoomInput" type="text" maxlength="6" value="${escapeHtml(state.roomCode)}" placeholder="e.g. TURK" required
+            class="w-full px-4 py-3.5 rounded-2xl bg-black/40 border-2 border-amber-400/50 focus:border-amber-400 outline-none font-mono text-2xl font-black uppercase tracking-widest text-center text-white" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-extrabold uppercase tracking-wider text-amber-200 mb-1.5">Your Nickname</label>
+          <input id="joinNameInput" type="text" maxlength="18" value="${escapeHtml(state.myName)}" placeholder="Aunt Linda, Cousin Mike..." required
+            class="w-full px-4 py-3.5 rounded-2xl bg-black/40 border border-white/20 focus:border-amber-400 outline-none text-base font-bold text-white" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-extrabold uppercase tracking-wider text-amber-200 mb-2">Pick Your Avatar</label>
+          <div class="grid grid-cols-8 gap-1.5">
+            ${AVATARS.map(av => `
+              <button type="button" onclick="state.myAvatar='${av}'; document.querySelectorAll('.av-btn').forEach(b=>b.classList.remove('ring-2','ring-amber-400','bg-amber-500/30')); this.classList.add('ring-2','ring-amber-400','bg-amber-500/30');"
+                class="av-btn p-2 rounded-xl text-xl flex items-center justify-center bg-white/5 hover:bg-white/15 transition ${state.myAvatar === av ? 'ring-2 ring-amber-400 bg-amber-500/30' : ''}">
+                ${av}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <button type="submit" ${isConnecting ? 'disabled' : ''} class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-stone-950 font-black text-lg shadow-xl hover:brightness-110 transition disabled:opacity-50">
+          ${isConnecting ? 'Connecting to Room...' : 'Join Game! 🚀'}
+        </button>
+      </form>
+    `;
+  }
+
+  // 2. PLAYER LOBBY WAITING ROOM
+  if (state.phase === 'lobby') {
+    return `
+      <div class="max-w-md mx-auto w-full text-center bg-[#331812] border border-amber-500/30 rounded-3xl p-8 shadow-2xl space-y-4 animate-pop">
+        <div class="text-6xl animate-bounce">${state.myAvatar}</div>
+        <h2 class="font-display text-2xl font-black text-amber-300">You’re In, ${escapeHtml(state.myName)}!</h2>
+        <p class="text-sm text-amber-100/80">Look up at the Host screen — see your avatar on the board! Waiting for the host to start Question 1...</p>
+        <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-extrabold">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          Connected to Room ${state.roomCode}
+        </div>
+      </div>
+    `;
+  }
+
+  const sync = state.playerScreenData;
+  const item = sync ? sync.item : QUIZ_ITEMS[state.itemIndex];
+
+  // 3. PLAYER QUESTION CONTROLLER (BIG TACTILE BUTTONS)
+  if (state.phase === 'question' && item) {
+    if (state.mySelectedAnswer !== null) {
+      const chosen = OPTION_STYLES[state.mySelectedAnswer];
+      return `
+        <div class="max-w-md mx-auto w-full text-center bg-[#331812] border border-amber-500/30 rounded-3xl p-8 shadow-2xl space-y-4 animate-pop">
+          <div class="w-20 h-20 rounded-3xl ${chosen.bg} flex items-center justify-center text-4xl font-black mx-auto shadow-lg">
+            ${chosen.shape}
+          </div>
+          <h2 class="font-display text-2xl font-black text-amber-300">Answer Locked In!</h2>
+          <p class="text-sm text-amber-100/80">Waiting for everyone else at the table to lock in their guess...</p>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="max-w-lg mx-auto w-full space-y-4 animate-pop">
+        <div class="flex items-center justify-between text-xs font-extrabold text-amber-200 px-1">
+          <span>Q${item.qNum} / ${item.totalQ}</span>
+          <span>${state.myAvatar} ${escapeHtml(state.myName)} • ${state.myScore.toLocaleString()} pts</span>
+        </div>
+
+        <div class="bg-[#331812] border border-white/10 rounded-2xl p-4 text-center">
+          <p class="font-bold text-sm sm:text-base text-white">${escapeHtml(item.question)}</p>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3">
+          ${item.options.map((opt, idx) => {
+            const st = OPTION_STYLES[idx];
+            return `
+              <button onclick="submitPlayerAnswer(${idx})" class="ans-btn ${st.bg} w-full p-4 sm:p-5 rounded-2xl flex items-center gap-4 text-left border border-white/20">
+                <span class="w-11 h-11 rounded-xl bg-black/25 flex items-center justify-center text-2xl font-black shrink-0">${st.shape}</span>
+                <span class="font-extrabold text-base sm:text-lg text-white leading-snug">${escapeHtml(opt)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // 4. PLAYER REVEAL / LEADERBOARD FEEDBACK
+  if (state.phase === 'reveal' || state.phase === 'leaderboard') {
+    return `
+      <div class="max-w-md mx-auto w-full text-center space-y-5 animate-pop">
+        <div class="rounded-3xl p-7 shadow-2xl border-2 ${state.myLastCorrect ? 'bg-emerald-900/60 border-emerald-400' : 'bg-rose-950/60 border-rose-400/50'}">
+          <div class="text-5xl mb-2">${state.myLastCorrect ? '🎉' : '😬'}</div>
+          <h2 class="font-display text-3xl font-black text-white">
+            ${state.myLastCorrect ? 'Spot On!' : 'Not Quite!'}
+          </h2>
+          <p class="mt-2 font-mono text-xl font-black ${state.myLastCorrect ? 'text-emerald-300' : 'text-rose-200'}">
+            ${state.myLastCorrect ? `+${state.myLastDelta} pts` : '+0 pts'}
+          </p>
+          ${state.myStreak >= 2 ? `<p class="mt-1 text-xs font-extrabold text-amber-300">🔥 ${state.myStreak} Answer Streak!</p>` : ''}
+        </div>
+
+        <div class="bg-[#331812] border border-white/10 rounded-2xl p-4 flex items-center justify-around">
+          <div>
+            <span class="block text-[11px] uppercase text-amber-200/70 font-bold">Your Rank</span>
+            <span class="font-display text-2xl font-black text-amber-300">#${state.myRank}</span>
+          </div>
+          <div class="h-8 w-px bg-white/10"></div>
+          <div>
+            <span class="block text-[11px] uppercase text-amber-200/70 font-bold">Total Score</span>
+            <span class="font-mono text-2xl font-black text-white">${state.myScore.toLocaleString()}</span>
+          </div>
+        </div>
+
+        ${item && item.funFact ? `
+          <div class="bg-amber-500/15 border border-amber-400/30 rounded-2xl p-4 text-left text-xs sm:text-sm text-amber-100">
+            <strong class="text-amber-300 block mb-1">💡 Fun Fact:</strong>
+            ${escapeHtml(item.funFact)}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  // 5. PLAYER JOKE BREATHER
+  if (state.phase === 'joke' && item) {
+    return `
+      <div class="max-w-md mx-auto w-full text-center bg-[#361913] border-2 border-amber-400/40 rounded-3xl p-7 shadow-2xl space-y-4 animate-pop">
+        <div class="text-5xl">😂🦃</div>
+        <span class="inline-block px-3 py-1 rounded-full bg-amber-400/20 text-amber-200 text-xs font-extrabold">${item.badge}</span>
+        <h3 class="font-display text-xl font-black text-white">“${escapeHtml(item.setup)}”</h3>
+        ${state.jokeRevealed ? `
+          <div class="p-4 rounded-2xl bg-amber-500 text-stone-950 font-display text-xl font-black animate-pop">
+            ${escapeHtml(item.punchline)}
+          </div>
+        ` : `<p class="text-xs text-amber-200/70">Watch the Host screen for the punchline...</p>`}
+      </div>
+    `;
+  }
+
+  // 6. PLAYER FINAL PODIUM
+  if (state.phase === 'podium') {
+    return `
+      <div class="max-w-md mx-auto w-full text-center bg-[#331812] border-2 border-amber-400 rounded-3xl p-8 shadow-2xl space-y-4 animate-pop">
+        <div class="text-6xl">${state.myRank === 1 ? '👑' : state.myRank === 2 ? '🥈' : state.myRank === 3 ? '🥉' : '🦃'}</div>
+        <h2 class="font-display text-3xl font-black text-amber-300">You Placed #${state.myRank}!</h2>
+        <p class="font-mono text-2xl font-black text-white">${state.myScore.toLocaleString()} Points</p>
+        <p class="text-sm text-amber-100/80">Happy Thanksgiving, ${escapeHtml(state.myName)}! Check the Host screen for the final podium.</p>
+        <button onclick="resetToHome()" class="w-full py-3.5 rounded-2xl bg-amber-500 text-stone-950 font-black text-sm mt-2">Back to Home</button>
+      </div>
+    `;
+  }
+
+  return '';
+}
+
+/* -------------------- SOLO / QUICK TEST MODE SCREEN -------------------- */
+function renderSoloScreen() {
+  const item = QUIZ_ITEMS[state.itemIndex];
+
+  if (state.phase === 'joke') {
+    return `
+      <div class="max-w-2xl mx-auto w-full text-center space-y-6 animate-pop">
+        <span class="px-4 py-1.5 rounded-full bg-amber-400/20 text-amber-200 text-xs font-extrabold uppercase">${item.badge}</span>
+        <div class="bg-[#361913] border-2 border-amber-400/40 rounded-3xl p-7 sm:p-10 shadow-2xl space-y-5">
+          <div class="text-5xl animate-float">🦃🎤</div>
+          <h2 class="font-display text-2xl sm:text-3xl font-black text-white">“${escapeHtml(item.setup)}”</h2>
+          ${state.jokeRevealed ? `
+            <div class="p-5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-stone-950 font-display text-2xl font-black animate-pop">
+              ${escapeHtml(item.punchline)}
+            </div>
+            <p class="text-sm text-amber-200/80">${escapeHtml(item.subtext)}</p>
+          ` : `
+            <button onclick="state.jokeRevealed=true; SoundFX.rimshot(); render();" class="px-7 py-3.5 rounded-2xl bg-amber-400 text-stone-950 font-black text-base shadow-xl">
+              🥁 Reveal Punchline!
+            </button>
+          `}
+        </div>
+        ${state.jokeRevealed ? `
+          <button onclick="soloNextStep()" class="px-8 py-4 rounded-2xl bg-emerald-500 text-stone-950 font-black text-base shadow-xl">
+            Next Question ➡️
+          </button>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  if (state.phase === 'question') {
+    return `
+      <div class="max-w-3xl mx-auto w-full space-y-5 animate-pop">
+        <div class="flex items-center justify-between text-xs sm:text-sm font-extrabold text-amber-200">
+          <span>Q${item.qNum}/${item.totalQ} • ${item.difficulty}</span>
+          <span class="font-mono text-amber-300">Score: ${state.myScore.toLocaleString()} • <span id="soloTimerText">${state.timeLeft}s</span></span>
+        </div>
+
+        <div class="w-full h-3 bg-black/40 rounded-full overflow-hidden">
+          <div id="soloTimerBar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-1000 linear" style="width: ${(state.timeLeft / state.questionDuration) * 100}%"></div>
+        </div>
+
+        <div class="bg-[#361A14] border-2 border-amber-500/30 rounded-3xl p-6 sm:p-8 text-center shadow-xl">
+          <h2 class="font-display text-xl sm:text-3xl font-black text-white leading-snug">${escapeHtml(item.question)}</h2>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          ${item.options.map((opt, idx) => {
+            const st = OPTION_STYLES[idx];
+            return `
+              <button onclick="submitPlayerAnswer(${idx})" class="ans-btn ${st.bg} p-4 sm:p-5 rounded-2xl flex items-center gap-4 text-left border border-white/20">
+                <span class="w-10 h-10 rounded-xl bg-black/25 flex items-center justify-center text-xl font-black shrink-0">${st.shape}</span>
+                <span class="font-extrabold text-base sm:text-lg text-white">${escapeHtml(opt)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  if (state.phase === 'reveal') {
+    return `
+      <div class="max-w-2xl mx-auto w-full space-y-5 animate-pop text-center">
+        <div class="p-6 rounded-3xl border-2 ${state.myLastCorrect ? 'bg-emerald-900/50 border-emerald-400' : 'bg-rose-950/50 border-rose-400'}">
+          <div class="text-4xl mb-1">${state.myLastCorrect ? '🎉' : '🍂'}</div>
+          <h3 class="font-display text-2xl font-black">${state.myLastCorrect ? `Correct! +${state.myLastDelta} pts` : 'Missed It!'}</h3>
+          <p class="text-sm text-amber-100/90 mt-1">Correct Answer: <strong>${escapeHtml(item.options[item.correctIndex])}</strong></p>
+        </div>
+
+        <div class="bg-amber-500/15 border border-amber-400/40 rounded-2xl p-5 text-left">
+          <h4 class="font-display font-black text-amber-300 text-sm uppercase mb-1">💡 Thanksgiving Fun Fact</h4>
+          <p class="text-sm sm:text-base text-amber-50 leading-relaxed">${escapeHtml(item.funFact)}</p>
+        </div>
+
+        <button onclick="soloNextStep()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-stone-950 font-black text-base shadow-xl">
+          ${state.itemIndex >= QUIZ_ITEMS.length - 1 ? 'Finish & See Final Score 🏆' : 'Continue ➡️'}
+        </button>
+      </div>
+    `;
+  }
+
+  if (state.phase === 'podium') {
+    return `
+      <div class="max-w-md mx-auto w-full text-center bg-[#331812] border-2 border-amber-400 rounded-3xl p-8 shadow-2xl space-y-5 animate-pop">
+        <div class="text-6xl">🏆🦃</div>
+        <h2 class="font-display text-3xl font-black text-amber-300">Quiz Complete!</h2>
+        <p class="font-mono text-3xl font-black text-white">${state.myScore.toLocaleString()} pts</p>
+        <p class="text-sm text-amber-100/80">Ready to host this for your 30 guests? Tap below to create a live Room Code & QR Code!</p>
+        <button onclick="startHostSetup()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-600 text-white font-black text-base shadow-xl">
+          📺 Host Live Party Game Now
+        </button>
+        <button onclick="resetToHome()" class="w-full py-3 rounded-2xl bg-white/10 font-bold text-sm">Back to Home</button>
+      </div>
+    `;
+  }
+}
+
+/**
+ * ============================================================================
+ * 8. HELPER UTILITIES (QR CODE, CLIPBOARD, DEMO CROWD, CONFETTI)
+ * ============================================================================
+ */
+function promptCustomHostUrl() {
+  const modal = document.createElement('div');
+  modal.id = 'customUrlModal';
+  modal.className = 'fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4';
+  modal.innerHTML = `
+    <div class="bg-[#2D1510] border border-amber-500/30 rounded-3xl max-w-md w-full p-6 shadow-2xl animate-pop space-y-4">
+      <h3 class="font-display text-xl font-black text-amber-300">Set Public or Wi-Fi URL for QR Code</h3>
+      <p class="text-xs sm:text-sm text-amber-100/80 leading-relaxed">
+        Paste your hosted web link (e.g. <code class="text-amber-300">https://yourname.netlify.app</code>) or your computer's local Wi-Fi IP (e.g. <code class="text-amber-300">http://192.168.1.42:8080/index.html</code>) so phones can reach it:
+      </p>
+      <input id="customUrlInput" type="url" value="${escapeHtml(state.customBaseUrl || '')}" placeholder="https://your-game-link.netlify.app"
+        class="w-full px-4 py-3 rounded-xl bg-black/40 border border-amber-400/50 text-white text-sm font-mono outline-none focus:border-amber-400" />
+      <div class="flex justify-end gap-2 pt-1">
+        <button onclick="document.getElementById('customUrlModal').remove()" class="px-4 py-2.5 rounded-xl bg-white/10 text-xs font-bold">Cancel</button>
+        <button onclick="saveCustomHostUrl()" class="px-5 py-2.5 rounded-xl bg-amber-500 text-stone-950 text-xs font-black">Update QR Code</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+}
+
+function saveCustomHostUrl() {
+  const input = document.getElementById('customUrlInput');
+  if (input) {
+    state.customBaseUrl = input.value.trim();
+  }
+  const modal = document.getElementById('customUrlModal');
+  if (modal) modal.remove();
+  render();
+  showToast('QR code updated!');
+}
+
+function mountLobbyQRCode() {
+  const el = document.getElementById('lobbyQrCode');
+  if (!el || !state.roomCode || typeof QRCode === 'undefined') return;
+  el.innerHTML = '';
+  const rawUrl = state.customBaseUrl || `${window.location.origin}${window.location.pathname}`;
+  const joinUrl = `${rawUrl.split('?')[0]}?room=${state.roomCode}`;
+  new QRCode(el, {
+    text: joinUrl,
+    width: 164,
+    height: 164,
+    colorDark: '#24110D',
+    colorLight: '#FFFFFF',
+    correctLevel: QRCode.CorrectLevel.M
+  });
+}
+
+function copyJoinLink(url) {
+  const temp = document.createElement('input');
+  temp.value = url;
+  document.body.appendChild(temp);
+  temp.select();
+  document.execCommand('copy');
+  document.body.removeChild(temp);
+  showToast('Invite link copied! Paste it into your family group chat.');
+}
+
+function updateHostTimerUI() {
+  const badge = document.getElementById('hostTimerBadge');
+  const bar = document.getElementById('hostTimerBar');
+  if (badge) badge.textContent = state.timeLeft;
+  if (bar) bar.style.width = `${(state.timeLeft / state.questionDuration) * 100}%`;
+}
+
+function updateHostAnswerCounter() {
+  const el = document.getElementById('hostAnswerCounter');
+  if (!el) return;
+  const players = Object.values(state.players);
+  const answered = players.filter(p => p.currentAnswer !== null).length;
+  el.textContent = `✅ ${answered} / ${players.length} Answered`;
+}
+
+function addDemoBots() {
+  const sampleNames = ['Aunt Sarah', 'Uncle Bob', 'Grandma Jo', 'Cousin Maya', 'Liam', 'Sophia', 'Grandpa Ed', 'Noah'];
+  sampleNames.forEach((n, i) => {
+    const id = 'bot-' + i;
+    if (!state.players[id]) {
+      state.players[id] = {
+        id,
+        name: n,
+        avatar: AVATARS[(i + 2) % AVATARS.length],
+        score: 0,
+        prevRank: null,
+        streak: 0,
+        lastDelta: 0,
+        lastCorrect: false,
+        currentAnswer: null,
+        answerTimeMs: null
+      };
+    }
+  });
+  SoundFX.join();
+  showToast('Added 8 simulated guests for preview!');
+  render();
+}
+
+function launchConfetti() {
+  if (typeof confetti === 'function') {
+    confetti({ particleCount: 90, spread: 75, origin: { y: 0.6 }, colors: ['#F59E0B', '#EA580C', '#16A34A', '#FFF8F0'] });
+  }
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// Auto-detect ?room=XXXX query parameter when guests scan the QR code!
+window.addEventListener('DOMContentLoaded', () => {
+  const params = new URLSearchParams(window.location.search);
+  const roomParam = params.get('room');
+  if (roomParam) {
+    openPlayerJoinForm(roomParam);
+  } else {
+    render();
+  }
+});
+</script>
+</body>
+</html>
